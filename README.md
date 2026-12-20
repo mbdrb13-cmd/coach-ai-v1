@@ -17,6 +17,12 @@ Le déploiement statique par Netlify Drop ne suffit pas pour publier la fonction
 
 Netlify AI Gateway utilise les identifiants OpenAI injectés côté serveur. Le modèle par défaut est gpt-6-luna (exemple officiel Netlify au moment de la préparation). Si ce modèle n'est pas proposé, configurer COACH_MODEL avec un identifiant OpenAI disponible sur ce projet, puis redéployer. Ne pas fournir une clé API au navigateur.
 
+## Configuration de l'aperçu GitHub (PR de test)
+
+Sur l'interface Netlify : Manage > Keys and secrets > Add a key (ou Import .env). Créer `COACH_ACCESS_CODE` avec une valeur aléatoire d'au moins 24 caractères, marquée comme secret. Dans « Use these values in », cocher uniquement « Previews » ; laisser « Live app », « Branches », « Agent runs » et « Your computer » décochés. Ne jamais enregistrer la valeur dans Git.
+
+Après toute modification des variables de l'aperçu, relancer le déploiement de la PR de test. Vérifier que le contexte du nouveau déploiement est `deploy-preview` et que la version publiée reste inchangée. Ouvrir https://deploy-preview-1--superb-biscuit-8cdc6e.netlify.app/#coach et essayer des messages fictifs. Si le code de test a été partagé, générer un autre code privé avant tout passage en production.
+
 ## Contrôles de sécurité
 
 Le code d'accès est vérifié côté serveur avant chaque appel au modèle, avec une limite de requêtes par IP. Il est gardé en mémoire dans la page, jamais dans l'historique de conversation ou dans l'appel vers le modèle. La fonction refuse les appels si aucun code robuste n'est configuré. Un code partagé peut cependant être redistribué : ne le communiquer qu'aux personnes autorisées. Surveiller la consommation de crédits, même si la limitation est active. Les messages, le niveau, l'objectif et le nombre de séances souhaitées sont envoyés au modèle ; le prénom et l'historique sportif ne le sont pas. Éviter les renseignements personnels ou médicaux sensibles.

@@ -21,7 +21,47 @@ window.scrollTo(0,0)}
 function renderChat(){const l=$('#chatlog');if(!l)return;l.innerHTML=messages.map(m=>`<div class="message ${m.role==='user'?'user':''}">${esc(m.text)}</div>`).join('')+(coachBusy?'<div class="message">Le coach prépare sa réponse…</div>':'');l.scrollTop=l.scrollHeight;$('#coachstatus').textContent=coachError||(coachCode?'Code saisi · prêt à envoyer un message':'Saisis ton code d’accès pour démarrer.');$('#sendcoach').disabled=coachBusy||!coachCode;document.querySelectorAll('[data-suggestion]').forEach(x=>x.disabled=coachBusy||!coachCode)}
 function setCoachCode(code){if(coachBusy)return;coachCode=code.trim();coachError='';renderChat();}
 function resetCoach(){if(coachBusy)return;messages=[{role:'intro',text:'Nouvelle discussion. Comment puis-je t’aider aujourd’hui ?'}];coachError='';renderChat();}
-async function send(t){t=t.trim();if(!t||coachBusy)return;if(!coachCode){coachError='Entre ton code d’accès avant de discuter.';renderChat();return}if(t.length>1000){coachError='Ton message dépasse 1 000 caractères.';renderChat();return}const draft=$('.chat-form input');if(draft)draft.value='';messages.push({role:'user',text:t});coachBusy=true;coachError='';renderChat();const abort=new AbortController();const timeout=setTimeout(()=>abort.abort(),42000);try{const context=messages.filter(m=>['user','assistant'].includes(m.role)).slice(-12).map(m=>({role:m.role,content:m.text.slice(0,3000)}));while(context.reduce((n,m)=>n+m.content.length,0)>14000&&context.length>1)context.shift();const res=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','X-Coach-Access':coachCode},body:JSON.stringify({messages:context,profile:{goal:state.goal,level:state.level,target:state.target}}),signal:abort.signal});let data;try{data=await res.json()}catch{throw new Error('Le service IA n’est pas encore déployé. Contacte le propriétaire.')}if(!res.ok||typeof data.reply!=='string'){if(res.status===401)coachCode='';throw new Error(data.error||'Le coach est indisponible.')}messages.push({role:'assistant',text:data.reply})}catch(e){if(messages.at(-1)?.role==='user'&&messages.at(-1)?.text===t)messages.pop();coachError=e.name==='AbortError'?'Le coach met trop de temps à répondre. Réessaie.':e.message||'Connexion impossible. Réessaie.';if($('.chat-form input'))$('.chat-form input').value=t}finally{clearTimeout(timeout);coachBusy=false;renderChat()}}
+function coachHttpError(status,data){
+ if(status===401)return 'Code d’accès incorrect. Saisis de nouveau ton code.';
+ if(status===429)return 'Trop de requêtes ou limite du service IA atteinte. Réessaie plus tard.';
+ if(status===413)return 'La conversation est trop longue. Commence une nouvelle discussion.';
+ if(status===404)return 'Le service IA n’est pas encore déployé. Contacte le propriétaire.';
+ if(status===504)return 'Le coach met trop de temps à répondre. Réessaie.';
+ if(data&&typeof data.error==='string'&&data.error.trim())return data.error;
+ if(status===503)return 'Le service IA n’est pas disponible ou doit être configuré.';
+ return 'Le coach est temporairement indisponible. Réessaie.';
+}
+async function send(t){
+ t=t.trim();
+ if(!t||coachBusy)return;
+ if(!coachCode){coachError='Entre ton code d’accès avant de discuter.';renderChat();return}
+ if(t.length>1000){coachError='Ton message dépasse 1 000 caractères.';renderChat();return}
+ const draft=$('.chat-form input');if(draft)draft.value='';
+ messages.push({role:'user',text:t});
+ coachBusy=true;coachError='';renderChat();
+ const abort=new AbortController();const timeout=setTimeout(()=>abort.abort(),42000);
+ try{
+  const context=messages.filter(m=>['user','assistant'].includes(m.role)).slice(-12).map(m=>({role:m.role,content:m.text.slice(0,3000)}));
+  const profile={goal:state.goal,level:state.level,target:state.target};
+  const encoder=new TextEncoder();
+  let payload=JSON.stringify({messages:context,profile});
+  while(context.length>1&&(context.reduce((n,m)=>n+m.content.length,0)>14000||encoder.encode(payload).byteLength>18000)){
+   context.shift();payload=JSON.stringify({messages:context,profile});
+  }
+  const res=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','X-Coach-Access':coachCode},body:payload,signal:abort.signal});
+  let data=null;try{data=await res.json()}catch{}
+  if(!res.ok){
+   if(res.status===401)coachCode='';
+   throw new Error(coachHttpError(res.status,data));
+  }
+  if(!data||typeof data.reply!=='string'||!data.reply.trim())throw new Error('Le service IA a renvoyé une réponse invalide. Réessaie.');
+  messages.push({role:'assistant',text:data.reply});
+ }catch(e){
+  if(messages.at(-1)?.role==='user'&&messages.at(-1)?.text===t)messages.pop();
+  coachError=e.name==='AbortError'?'Le coach met trop de temps à répondre. Réessaie.':e instanceof TypeError?'Connexion impossible. Réessaie.':e.message||'Connexion impossible. Réessaie.';
+  if($('.chat-form input'))$('.chat-form input').value=t;
+ }finally{clearTimeout(timeout);coachBusy=false;renderChat()}
+}
 let active=null,index=0,left=0,elapsed=0,running=false,interval=null;
 function start(id){active=plans.find(p=>p.id===id);index=0;elapsed=0;left=active.ex[0][1];running=false;renderSession();$('#session').showModal()}
 function time(t){return Math.floor(t/60).toString().padStart(2,'0')+':'+(t%60).toString().padStart(2,'0')}

@@ -1,0 +1,29 @@
+name: Génération temporaire du lockfile
+on:
+  push:
+    branches:
+      - maintenance-lockfile-20261220
+    paths:
+      - '.github/workflows/temporary-lockfile.yml'
+permissions:
+  contents: read
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Générer et vérifier les dépendances
+        run: |
+          node --version
+          npm --version
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+      - name: Publier le lockfile non confidentiel dans le journal
+        run: |
+          echo 'LOCKFILE_BEGIN'
+          cat package-lock.json
+          echo 'LOCKFILE_END'

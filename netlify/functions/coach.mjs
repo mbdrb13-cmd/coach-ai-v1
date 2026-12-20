@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { makeHandler } from '../../server/coach-core.mjs';
+import { makeHandler, hasOpenAICredentials } from '../../server/coach-core.mjs';
 
 export const config = {
  path:'/api/coach',
@@ -8,6 +8,7 @@ export const config = {
 };
 
 export default makeHandler({
+ gatewayAvailable:()=>hasOpenAICredentials(),
  async generate({instructions,messages}){
   const client=new OpenAI({timeout:35000,maxRetries:0});
   const result=await client.responses.create({

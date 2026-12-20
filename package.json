@@ -1,0 +1,8 @@
+{
+  "name": "coach-ai-v1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {"openai": "^6.0.0"},
+  "scripts": {"check": "node --check dist/app.js && node --check netlify/functions/coach.mjs && node --test tests/coach.test.mjs"}
+}

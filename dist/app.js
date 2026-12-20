@@ -79,7 +79,8 @@ const demoAds=[
  {title:'Prends un moment pour toi',text:'Une pause, une respiration, un nouveau départ.'},
  {title:'Tes petites victoires',text:'Construis des habitudes qui te ressemblent.'}
 ];
-let adDemoTimer=null,adDemoPhase='idle';
+const AD_DEMO_SECONDS=30;
+let adDemoTimer=null,adDemoPhase='idle',adDemoEndsAt=0;
 function syncRewardDay(){
  const day=new Date().toDateString();
  if(day!==premiumDemo.day){premiumDemo.day=day;premiumDemo.ads=0;}
@@ -109,15 +110,29 @@ function openDemoAd(){
  syncRewardDay();
  if(premiumDemo.ads>=MAX_ADS||adDemoPhase!=='idle')return;
  adDemoPhase='offer';
- $('#ad-demo-body').innerHTML=`<h2 id="ad-demo-title">Gagner 10 points</h2><p class="sub">Tu peux simuler une publicité aléatoire pendant 3 secondes. Aucun réseau publicitaire ni appel externe ne sera utilisé.</p><div class="dialog-actions"><button class="secondary" onclick="closeDemoAd()">Non merci</button><button class="primary" onclick="startDemoAd()">Continuer</button></div>`;
+ $('#ad-demo-body').innerHTML=`<h2 id="ad-demo-title">Gagner 10 points</h2><p class="sub">Tu peux simuler une publicité aléatoire pendant 30 secondes. Aucun réseau publicitaire ni appel externe ne sera utilisé.</p><div class="dialog-actions"><button class="secondary" onclick="closeDemoAd()">Non merci</button><button class="primary" onclick="startDemoAd()">Continuer</button></div>`;
  $('#ad-demo').showModal();
+}
+function updateDemoCountdown(){
+ if(adDemoPhase!=='playing')return;
+ const remaining=Math.max(0,Math.ceil((adDemoEndsAt-Date.now())/1000));
+ const status=$('#ad-status');
+ if(remaining>0){
+  if(status)status.textContent='Temps restant : '+remaining+' seconde'+(remaining>1?'s':'');
+  adDemoTimer=setTimeout(updateDemoCountdown,Math.min(250,Math.max(50,adDemoEndsAt-Date.now())));
+ }else{
+  adDemoPhase='complete';adDemoTimer=null;
+  if(status)status.textContent='Simulation terminée : tu peux récupérer tes points.';
+  const claim=$('#ad-claim');if(claim)claim.disabled=false;
+ }
 }
 function startDemoAd(){
  if(adDemoPhase!=='offer')return;
  adDemoPhase='playing';
  const ad=demoAds[Math.floor(Math.random()*demoAds.length)];
- $('#ad-demo-body').innerHTML=`<h2 id="ad-demo-title">Simulation de publicité</h2><div class="ad-preview"><small>ANNONCE FICTIVE</small><strong>${ad.title}</strong><p style="margin:8px 0 0">${ad.text}</p></div><p class="label ad-status" aria-live="polite" id="ad-status">Simulation en cours…</p><div class="dialog-actions"><button class="secondary" onclick="closeDemoAd()">Fermer</button><button class="primary" id="ad-claim" onclick="claimDemoReward()" disabled>Gagner 10 pts</button></div>`;
- adDemoTimer=setTimeout(()=>{if(adDemoPhase==='playing'){adDemoPhase='complete';$('#ad-status').textContent='Simulation terminée : tu peux récupérer tes points.';$('#ad-claim').disabled=false}},3000);
+ $('#ad-demo-body').innerHTML=`<h2 id="ad-demo-title">Simulation de publicité</h2><div class="ad-preview"><small>ANNONCE FICTIVE</small><strong>${ad.title}</strong><p style="margin:8px 0 0">${ad.text}</p></div><p class="label ad-status" aria-live="polite" id="ad-status">Temps restant : 30 secondes</p><div class="dialog-actions"><button class="secondary" onclick="closeDemoAd()">Fermer</button><button class="primary" id="ad-claim" onclick="claimDemoReward()" disabled>Gagner 10 pts</button></div>`;
+ adDemoEndsAt=Date.now()+AD_DEMO_SECONDS*1000;
+ updateDemoCountdown();
 }
 function claimDemoReward(){
  syncRewardDay();
@@ -125,7 +140,7 @@ function claimDemoReward(){
  premiumDemo.points+=REWARD_POINTS;premiumDemo.ads+=1;closeDemoAd();
  if(current==='premium')show('premium');toast('+10 points de démonstration');return true;
 }
-function resetDemoAd(){clearTimeout(adDemoTimer);adDemoTimer=null;adDemoPhase='idle'}
+function resetDemoAd(){clearTimeout(adDemoTimer);adDemoTimer=null;adDemoEndsAt=0;adDemoPhase='idle'}
 function closeDemoAd(){resetDemoAd();$('#ad-demo').close()}
 $('#ad-demo').addEventListener('cancel',resetDemoAd);
 
